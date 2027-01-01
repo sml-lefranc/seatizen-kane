@@ -6,6 +6,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from charts import short
 from clean import OUTPUT as DATA_FILE
 
 
@@ -37,10 +38,10 @@ def doomed_week(data: dict) -> None:
         st.markdown(f"Released on **{pd.Timestamp(details['release']):%-d %B %Y}**")
     with text_side:
         first, second, change, total = st.columns(4)
-        first.metric("Week 1 admissions", f"{row.loc[film, 'first']:,.0f}")
-        second.metric("Week 2 admissions", f"{row.loc[film, 'second']:,.0f}")
+        first.metric("Week 1 admissions", short(row.loc[film, 'first']))
+        second.metric("Week 2 admissions", short(row.loc[film, 'second']))
         change.metric("Week 1 to week 2", f"{row.loc[film, 'change']:+.0f}%")
-        total.metric("Total after 2 weeks", f"{charts['2026-12-23'][film]['total']:,.0f}")
+        total.metric("Total after 2 weeks", short(charts['2026-12-23'][film]['total']))
 
         st.markdown(
             f"**{film}** opened with {row.loc[film, 'first'] / 1e6:.2f} million admissions, then lost "

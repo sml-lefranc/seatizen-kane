@@ -1,4 +1,4 @@
-"""Read AlloCiné's weekly French box office charts for 2026.
+"""Read AlloCiné's weekly French box office charts since 2018, the most recent first.
 
 Called by the dashboard in streamlit_app.py.
 """
@@ -13,10 +13,12 @@ import requests
 from bs4 import BeautifulSoup
 from tqdm import tqdm
 
-YEAR = 2026
-PAUSE = 2  # seconds between requests, to be gentle with the site
+FIRST_DAY = date(2018, 1, 1)  # the charts are collected from here to today
+# COVID-19: first and last day all French cinemas were closed
+CLOSURES = [(date(2020, 3, 14), date(2020, 6, 20)), (date(2020, 10, 30), date(2021, 5, 18))]
+PAUSE = 1.5  # seconds between requests, to be gentle with the site
 URL = "https://www.allocine.fr/boxoffice/france/sem-{}/"
-OUTPUT = Path(__file__).parent / "data" / f"french_box_office_{YEAR}.json"
+OUTPUT = Path(__file__).parent / "data" / "french_box_office.json"
 
 
 def get(url: str) -> requests.Response:
@@ -29,12 +31,15 @@ def get(url: str) -> requests.Response:
         time.sleep(min(int(wait) if wait.isdigit() else 60, 300))
 
 
-def year_weeks() -> list[date]:
-    """The Wednesdays (start of a French cinema week) of YEAR, up to today."""
-    start = date(YEAR, 1, 1)
-    start += timedelta(days=(2 - start.weekday()) % 7)
-    end = min(date.today(), date(YEAR, 12, 31))
-    return [start + timedelta(weeks=i) for i in range((end - start).days // 7 + 1)]
+def chart_weeks() -> list[date]:
+    """The Wednesdays (start of a French cinema week) from FIRST_DAY up to today, oldest first."""
+    start = FIRST_DAY + timedelta(days=(2 - FIRST_DAY.weekday()) % 7)
+    return [start + timedelta(weeks=i) for i in range((date.today() - start).days // 7 + 1)]
+
+
+def closed(week: date) -> bool:
+    """Whether cinemas were closed during the whole cinema week starting on this Wednesday."""
+    return any(first <= week and week + timedelta(days=6) <= last for first, last in CLOSURES)
 
 
 def number(text: str) -> int:
@@ -69,28 +74,56 @@ def read_chart(week: date) -> list[dict]:
     return films
 
 
-def collect(on_progress=None) -> None:
-    """Read the charts and save them. on_progress(done, total) is called after each week."""
-    wanted = year_weeks()
-    weeks, pages = [], []
-    for done, week in enumerate(tqdm(wanted, desc="AlloCiné charts", unit="week"), start=1):
-        films = read_chart(week)
-        used = False
-        # an unpublished week can show the latest chart again
-        if films and (not weeks or films != weeks[-1]["films"]):
-            weeks.append({"week": week.isoformat(), "films": films})
-            used = True
-        pages.append({"url": URL.format(week.isoformat()), "week": week.isoformat(),
-                      "films": len(films), "used": used})
-        if on_progress:
-            on_progress(done, len(wanted))
-        time.sleep(PAUSE)
+def saved_charts() -> tuple[dict, dict]:
+    """The weeks already saved with their films, and the page records, both by week."""
+    if not OUTPUT.exists():
+        return {}, {}
+    data = json.loads(OUTPUT.read_text(encoding="utf-8"))
+    # weeks saved without film links cannot be cleaned, so they are read again
+    weeks = {week["week"]: week["films"] for week in data["weeks"]
+             if week["films"] and all("url" in film for film in week["films"])}
+    return weeks, {page["week"]: page for page in data.get("pages", [])}
 
-    if not weeks:
-        raise RuntimeError("No weekly chart could be read; the page layout may have changed.")
+
+def save(charts: dict, pages: dict) -> int:
+    """Write the charts and page records, oldest first. Returns the number of weeks kept."""
+    weeks = []
+    for day in sorted(charts):
+        # an unpublished week can show the latest chart again
+        used = not weeks or charts[day] != weeks[-1]["films"]
+        if used:
+            weeks.append({"week": day, "films": charts[day]})
+        pages[day] = {"url": URL.format(day), "week": day, "films": len(charts[day]), "used": used}
     OUTPUT.parent.mkdir(exist_ok=True)
-    OUTPUT.write_text(
-        json.dumps({"collected_on": date.today().isoformat(), "weeks": weeks, "pages": pages},
-                   ensure_ascii=False, indent=2),
+    partial = OUTPUT.with_suffix(".tmp")  # replaced in one step, so that stopping cannot cut the file
+    partial.write_text(
+        json.dumps({"collected_on": date.today().isoformat(), "weeks": weeks,
+                    "pages": [pages[day] for day in sorted(pages)]}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    partial.replace(OUTPUT)
+    return len(weeks)
+
+
+def collect(on_progress=None) -> None:
+    """Read the charts of the weeks that have no films saved yet, the most recent first.
+
+    The file is saved after each week, so a stopped run carries on where it was.
+    on_progress(done, total) is called after each week read.
+    """
+    charts, pages = saved_charts()
+    missing = [week for week in reversed(chart_weeks())
+               if week.isoformat() not in charts and not closed(week)]
+    for done, week in enumerate(tqdm(missing, desc="AlloCiné charts", unit="week"), start=1):
+        day = week.isoformat()
+        films = read_chart(week)
+        pages[day] = {"url": URL.format(day), "week": day, "films": len(films), "used": False}
+        if films:
+            charts[day] = films
+            save(charts, pages)
+        if on_progress:
+            on_progress(done, len(missing))
+        time.sleep(PAUSE)
+
+    if not charts or not save(charts, pages):
+        raise RuntimeError("No weekly chart could be read; the page layout may have changed.")

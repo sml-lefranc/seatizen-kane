@@ -6,33 +6,15 @@ numbers and saves the result to a second file. The raw file is left as it is.
 """
 
 import json
-import re
 import time
 from datetime import date, timedelta
 
-from bs4 import BeautifulSoup
 from tqdm import tqdm
 
-from collect import OUTPUT as RAW_FILE, PAUSE, YEAR, get
+from collect import OUTPUT as RAW_FILE, PAUSE
+from films import read_film, saved_films
 
-OUTPUT = RAW_FILE.with_name(f"french_box_office_{YEAR}_clean.json")
-RELEASES = RAW_FILE.with_name("release_dates.json")  # looked up once per film
-MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
-
-
-def release_date(path: str) -> str | None:
-    """The release date shown on a film's page, as YYYY-MM-DD."""
-    response = get("https://www.allocine.fr" + path)
-    if response.status_code == 404:
-        return None
-    response.raise_for_status()
-    info = BeautifulSoup(response.content, "html.parser").select_one(".meta-body-info")
-    text = " ".join(info.stripped_strings) if info else ""
-    found = re.search(rf"(\d{{1,2}})(?:er)? ({'|'.join(MONTHS)}) (\d{{4}})", text)
-    if not found:
-        return None
-    day, month, year = found.groups()
-    return date(int(year), MONTHS.index(month) + 1, int(day)).isoformat()
+OUTPUT = RAW_FILE.with_name("french_box_office_clean.json")
 
 
 def week_number(chart_week: str, released: str | None, reported: int) -> int:
@@ -52,12 +34,12 @@ def week_number(chart_week: str, released: str | None, reported: int) -> int:
 def clean(on_progress=None) -> None:
     """Write the corrected file. on_progress(done, total) is called after each film looked up."""
     data = json.loads(RAW_FILE.read_text(encoding="utf-8"))
-    releases = json.loads(RELEASES.read_text(encoding="utf-8")) if RELEASES.exists() else {}
+    saved = saved_films()
     films = [film for week in data["weeks"] for film in week["films"]]
-    missing = sorted({film["url"] for film in films} - releases.keys())
-    for done, path in enumerate(tqdm(missing, desc="Release dates", unit="film"), start=1):
-        releases[path] = release_date(path)
-        RELEASES.write_text(json.dumps(releases, indent=2), encoding="utf-8")  # keep progress
+    # the charts are oldest first: look up the films of the most recent ones first
+    missing = [url for url in dict.fromkeys(film["url"] for film in reversed(films)) if url not in saved]
+    for done, path in enumerate(tqdm(missing, desc="Film pages", unit="film"), start=1):
+        read_film(path, saved)  # saved at once, to keep progress
         if on_progress:
             on_progress(done, len(missing))
         time.sleep(PAUSE)
@@ -65,7 +47,7 @@ def clean(on_progress=None) -> None:
     corrected = set()
     for week in data["weeks"]:
         for film in week["films"]:
-            film["release"] = releases[film["url"]]
+            film["release"] = saved[film["url"]]["release"]
             film["reported_week_number"] = film["week_number"]
             film["week_number"] = week_number(week["week"], film["release"], film["week_number"])
             if film["week_number"] != film["reported_week_number"]:

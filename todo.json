@@ -1,0 +1,38 @@
+[
+  {
+    "done": false,
+    "task": "Hide the local data"
+  },
+  {
+    "done": true,
+    "task": "Add ratings (viewers and critics) to compare with box office"
+  },
+  {
+    "done": false,
+    "task": "Compare a movie with the others of the same collection"
+  },
+  {
+    "done": false,
+    "task": "Don't show estimates for movies with more than x weeks in cinemas"
+  },
+  {
+    "done": true,
+    "task": "Add the COVID periods when cinemas were closed"
+  },
+  {
+    "done": true,
+    "task": "Create a page dedicated to a single movie"
+  },
+  {
+    "done": true,
+    "task": "Create a page dedicated to a single actor"
+  },
+  {
+    "done": true,
+    "task": "Create a page dedicated to a single director"
+  },
+  {
+    "done": false,
+    "task": "Show the first week's % of admissions as part of the bar in the admissions graph"
+  }
+]

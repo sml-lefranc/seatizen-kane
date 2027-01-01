@@ -8,6 +8,7 @@ dependencies = [
     "altair>=6.4.0",
     "beautifulsoup4>=4.15.0",
     "pandas>=3.1.2",
+    "python-dotenv>=1.2.5",
     "requests>=2.34.2",
     "streamlit>=1.69.0",
     "tqdm>=4.70.2",
