@@ -5,7 +5,12 @@ description = "A simple Streamlit app template."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "streamlit>=1.61.1",
+    "altair>=6.4.0",
+    "beautifulsoup4>=4.15.0",
+    "pandas>=3.1.2",
+    "requests>=2.34.2",
+    "streamlit>=1.69.0",
+    "tqdm>=4.70.2",
 ]
 
 [tool.uv]

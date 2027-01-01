@@ -1,0 +1,4 @@
+[theme]
+base = "dark"
+# Lato, the same font as my-own-recsys; applies to text, charts and tables on every page
+font = "Lato:https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400;1,700&display=swap"
